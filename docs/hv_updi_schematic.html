@@ -1,0 +1,435 @@
+<title>HV UPDI для ESP32-C3</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Схема-лист: одна колонка чтения, широкие рисунки в собственной прокрутке. */
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --fg: #1c2127;
+  --muted: #5a6370;
+  --rule: #d3d8df;
+  --accent: #2756a3;
+  --hv: #c2410c;
+  --hv-soft: #fdeee6;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171b; --surface: #1c2026; --fg: #e3e7ec; --muted: #9aa3ae; --rule: #343a43;
+    --accent: #8db0ec; --hv: #fb8a4c; --hv-soft: #3a2418; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171b; --surface: #1c2026; --fg: #e3e7ec; --muted: #9aa3ae; --rule: #343a43;
+  --accent: #8db0ec; --hv: #fb8a4c; --hv-soft: #3a2418; color-scheme: dark;
+}
+
+body { background: var(--bg); color: var(--fg); font: 15px/1.55 var(--font-body); }
+main {
+  max-width: 1120px; margin: 0 auto;
+  padding-block: 28px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px;
+}
+header { display: grid; gap: 6px; max-width: 70ch; }
+.eyebrow { font: 500 12px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 600 28px/1.2 var(--font-body); margin: 0; text-wrap: balance; }
+h2 { font: 600 19px/1.3 var(--font-body); margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0; max-width: 72ch; }
+.lead { color: var(--muted); }
+section { display: grid; gap: 12px; min-width: 0; }
+.mono, code { font-family: var(--font-mono); font-size: .92em; }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 16px; display: grid; gap: 10px; min-width: 0; }
+.scroll { overflow-x: auto; }
+.scroll svg { display: block; width: 100%; min-width: 820px; height: auto; }
+figcaption { color: var(--muted); font-size: 13.5px; max-width: 90ch; }
+
+/* SVG: всё через currentColor, высоковольтная цепь — отдельным цветом */
+.sch { color: var(--fg); font-family: var(--font-mono); }
+.sch .w { stroke: currentColor; stroke-width: 1.6; fill: none; }
+.sch .hv { stroke: var(--hv); stroke-width: 2.2; fill: none; }
+.sch .box { stroke: currentColor; stroke-width: 1.6; fill: var(--surface); }
+.sch .zone { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 5 4; fill: none; }
+.sch .guide { stroke: var(--rule); stroke-width: 1; stroke-dasharray: 3 4; fill: none; }
+.sch .dot { fill: currentColor; stroke: none; }
+.sch .dot-hv { fill: var(--hv); stroke: none; }
+.sch .diode { fill: var(--surface); stroke: currentColor; stroke-width: 1.6; }
+.sch text { fill: currentColor; stroke: none; font-size: 12px; }
+.sch text.ref { font-weight: 500; }
+.sch text.small { font-size: 10.5px; fill: var(--muted); }
+.sch text.net { font-size: 11px; fill: var(--accent); }
+.sch text.hvt { fill: var(--hv); font-weight: 500; }
+.sch text.zt { font-size: 11px; fill: var(--muted); font-family: var(--font-body); }
+
+table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface); }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-weight: 600; font-size: 12.5px; color: var(--muted); letter-spacing: .02em; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.ref { font-family: var(--font-mono); white-space: nowrap; }
+tr.hvrow td.ref { color: var(--hv); }
+.tablewrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: 6px; }
+.tablewrap table { min-width: 640px; }
+.ok { color: #1f7a3c; font-weight: 600; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ok { color: #6fd08f; } }
+:root[data-theme="dark"] .ok { color: #6fd08f; }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.note { border-left: 3px solid var(--hv); background: var(--hv-soft); padding: 12px 14px; border-radius: 0 6px 6px 0; display: grid; gap: 6px; }
+.note strong { color: var(--hv); }
+ol, ul { margin: 0; padding-left: 22px; display: grid; gap: 6px; max-width: 80ch; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<main>
+<header>
+  <span class="eyebrow">ESP32_UPDI · узел высоковольтного входа</span>
+  <h1>HV UPDI для ESP32-C3</h1>
+  <p class="lead">Схема добавляет к программатору импульс 12 В на PA0 и управление питанием ATtiny. С ней можно прошивать чип, у которого вывод UPDI переведён фьюзом в GPIO или RESET. Расчёт сделан для ATtiny202/402/204/404 при питании 3,3 В.</p>
+</header>
+
+<figure>
+  <div class="scroll">
+  <svg class="sch" viewBox="0 0 1040 720" role="img" aria-label="Принципиальная схема: ESP32-C3 через ключ Q1 соединена с линией UPDI; повышающий модуль U1 и ключ Q2 подают 12,2 В на линию через R6; ключ Q3 с плавным пуском и разрядом через Q4 управляет питанием ATtiny.">
+    <defs>
+      <g id="gnd"><line class="w" x1="-10" y1="0" x2="10" y2="0"/><line class="w" x1="-6" y1="4" x2="6" y2="4"/><line class="w" x1="-2" y1="8" x2="2" y2="8"/></g>
+    </defs>
+
+    <!-- зоны -->
+    <rect class="zone" x="226" y="66" width="462" height="276" rx="6"/>
+    <text class="zt" x="680" y="84" text-anchor="end">Высоковольтный ключ</text>
+    <rect class="zone" x="384" y="338" width="102" height="110" rx="6"/>
+    <text class="zt" x="435" y="464" text-anchor="middle">Развязка ESP32</text>
+    <rect class="zone" x="340" y="552" width="462" height="164" rx="6"/>
+    <text class="zt" x="432" y="574">Ключ питания ATtiny</text>
+
+    <!-- ESP32-C3 -->
+    <rect class="box" x="20" y="60" width="150" height="580" rx="4"/>
+    <text class="ref" x="95" y="86" text-anchor="middle">ESP32-C3</text>
+    <text class="small" x="95" y="102" text-anchor="middle">Super Mini</text>
+    <text x="162" y="114" text-anchor="end">5V</text>
+    <text x="162" y="204" text-anchor="end">3V3</text>
+    <text x="162" y="269" text-anchor="end">GPIO5 HV_EN</text>
+    <text x="162" y="384" text-anchor="end">GPIO7 TX</text>
+    <text x="162" y="434" text-anchor="end">GPIO6 RX</text>
+    <text x="162" y="544" text-anchor="end">GPIO4 TGT_OFF</text>
+    <text x="162" y="604" text-anchor="end">GND</text>
+    <polyline class="w" points="170,600 200,600 200,612"/><use href="#gnd" x="200" y="612"/>
+    <line class="w" x1="170" y1="200" x2="205" y2="200"/><text class="net" x="210" y="204">3V3</text>
+
+    <!-- U1 и шина 12 В -->
+    <line class="w" x1="170" y1="110" x2="240" y2="110"/>
+    <rect class="box" x="240" y="80" width="120" height="70" rx="3"/>
+    <text class="ref" x="300" y="100" text-anchor="middle">U1</text>
+    <text class="small" x="300" y="116" text-anchor="middle">MT3608, модуль</text>
+    <text class="small" x="300" y="132" text-anchor="middle">5 В → 12,20 В</text>
+    <polyline class="w" points="300,150 300,162"/><use href="#gnd" x="300" y="162"/>
+    <line class="hv" x1="360" y1="110" x2="640" y2="110"/>
+    <text class="hvt" x="450" y="102">+12,2 В HV</text>
+    <!-- C1 -->
+    <line class="hv" x1="400" y1="110" x2="400" y2="128"/>
+    <line class="w" x1="388" y1="128" x2="412" y2="128"/><line class="w" x1="388" y1="134" x2="412" y2="134"/>
+    <polyline class="w" points="400,134 400,148"/><use href="#gnd" x="400" y="148"/>
+    <circle class="dot-hv" cx="400" cy="110" r="3"/>
+    <text class="ref" x="416" y="134">C1</text><text class="small" x="416" y="148">22 мкФ 25 В</text>
+
+    <!-- R4 / R5 / Q2 -->
+    <circle class="dot-hv" cx="560" cy="110" r="3"/>
+    <line class="hv" x1="560" y1="110" x2="560" y2="120"/>
+    <rect class="box" x="554" y="120" width="12" height="36"/>
+    <line class="w" x1="560" y1="156" x2="560" y2="182"/>
+    <text class="ref" x="546" y="136" text-anchor="end">R4</text><text class="small" x="546" y="150" text-anchor="end">10 кОм</text>
+    <circle class="dot" cx="560" cy="170" r="3"/>
+    <line class="w" x1="560" y1="170" x2="610" y2="170"/>
+    <rect class="box" x="554" y="182" width="12" height="36"/>
+    <line class="w" x1="560" y1="218" x2="560" y2="240"/>
+    <text class="ref" x="546" y="198" text-anchor="end">R5</text><text class="small" x="546" y="212" text-anchor="end">10 кОм</text>
+
+    <rect class="box" x="610" y="145" width="62" height="50" rx="3"/>
+    <text class="ref" x="641" y="166" text-anchor="middle">Q2</text>
+    <text class="small" x="641" y="182" text-anchor="middle">AO3401A</text>
+    <text class="small" x="606" y="164" text-anchor="end">G</text>
+    <text class="small" x="648" y="141">S</text>
+    <text class="small" x="648" y="207">D</text>
+    <circle class="dot-hv" cx="640" cy="110" r="3"/>
+    <line class="hv" x1="640" y1="110" x2="640" y2="145"/>
+    <line class="hv" x1="640" y1="195" x2="640" y2="245"/>
+    <rect class="box" x="634" y="245" width="12" height="36"/>
+    <line class="hv" x1="640" y1="281" x2="640" y2="405"/>
+    <text class="ref" x="654" y="262">R6</text><text class="small" x="654" y="276">470 Ом 0805</text>
+
+    <!-- Q5, R2, R10 -->
+    <line class="w" x1="170" y1="265" x2="430" y2="265"/>
+    <rect class="box" x="430" y="259" width="36" height="12"/>
+    <text class="ref" x="448" y="252" text-anchor="middle">R2</text><text class="small" x="448" y="288" text-anchor="middle">100 Ом</text>
+    <line class="w" x1="466" y1="265" x2="530" y2="265"/>
+    <circle class="dot" cx="500" cy="265" r="3"/>
+    <line class="w" x1="500" y1="265" x2="500" y2="282"/>
+    <rect class="box" x="494" y="282" width="12" height="34"/>
+    <polyline class="w" points="500,316 500,324"/><use href="#gnd" x="500" y="324"/>
+    <text class="ref" x="488" y="300" text-anchor="end">R10</text><text class="small" x="488" y="314" text-anchor="end">100 кОм</text>
+    <rect class="box" x="530" y="240" width="60" height="50" rx="3"/>
+    <text class="ref" x="560" y="262" text-anchor="middle">Q5</text>
+    <text class="small" x="560" y="278" text-anchor="middle">BSS138</text>
+    <text class="small" x="526" y="260" text-anchor="end">G</text>
+    <polyline class="w" points="560,290 560,304"/><use href="#gnd" x="560" y="304"/>
+
+    <!-- TX / RX / узел A -->
+    <line class="w" x1="170" y1="380" x2="220" y2="380"/>
+    <rect class="box" x="220" y="374" width="36" height="12"/>
+    <text class="ref" x="238" y="367" text-anchor="middle">R1</text><text class="small" x="276" y="373">1 кОм</text>
+    <polyline class="w" points="256,380 330,380 330,405"/>
+    <polyline class="w" points="170,430 330,430 330,405"/>
+    <circle class="dot" cx="330" cy="405" r="3"/>
+    <text class="net" x="316" y="400" text-anchor="end">A</text>
+    <line class="w" x1="330" y1="405" x2="400" y2="405"/>
+
+    <!-- Q1 -->
+    <rect class="box" x="400" y="380" width="70" height="50" rx="3"/>
+    <text class="ref" x="435" y="402" text-anchor="middle">Q1</text>
+    <text class="small" x="435" y="418" text-anchor="middle">BSS138</text>
+    <text class="small" x="396" y="398" text-anchor="end">S</text>
+    <text class="small" x="474" y="398">D</text>
+    <text class="small" x="441" y="376">G</text>
+    <line class="w" x1="435" y1="380" x2="435" y2="356"/>
+    <text class="net" x="435" y="350" text-anchor="middle">3V3</text>
+
+    <!-- линия B -->
+    <line class="hv" x1="470" y1="405" x2="860" y2="405"/>
+    <circle class="dot-hv" cx="640" cy="405" r="3"/>
+    <text class="net" x="626" y="398" text-anchor="end">B</text>
+    <text class="hvt" x="790" y="398" text-anchor="middle">UPDI</text>
+
+    <!-- R3 + D1 -->
+    <circle class="dot-hv" cx="720" cy="405" r="3"/>
+    <line class="w" x1="720" y1="405" x2="720" y2="385"/>
+    <rect class="box" x="714" y="349" width="12" height="36"/>
+    <line class="w" x1="720" y1="349" x2="720" y2="326"/>
+    <polygon class="diode" points="708,306 732,306 720,326"/>
+    <line class="w" x1="708" y1="326" x2="732" y2="326"/>
+    <line class="w" x1="720" y1="306" x2="720" y2="292"/>
+    <text class="net" x="720" y="286" text-anchor="middle">VCC_T</text>
+    <text class="ref" x="732" y="366">R3</text><text class="small" x="732" y="380">10 кОм</text>
+    <text class="ref" x="740" y="314">D1</text><text class="small" x="740" y="328">BAT54</text>
+
+    <!-- ATtiny -->
+    <rect class="box" x="860" y="340" width="160" height="200" rx="4"/>
+    <text class="ref" x="940" y="364" text-anchor="middle">ATtiny402</text>
+    <text class="small" x="940" y="380" text-anchor="middle">выводы SOIC-8</text>
+    <text x="868" y="409">6 PA0/UPDI</text>
+    <text x="868" y="474">1 VCC</text>
+    <text x="868" y="519">8 GND</text>
+    <polyline class="w" points="860,515 840,515 840,528"/><use href="#gnd" x="840" y="528"/>
+    <text class="small" x="940" y="560" text-anchor="middle">ATtiny404: PA0 — вывод 10</text>
+    <text class="small" x="940" y="576" text-anchor="middle">нагрузка PA0 ≤ 0,6 мА при 12 В</text>
+
+    <!-- TGT_OFF -->
+    <line class="w" x1="170" y1="540" x2="720" y2="540"/>
+    <text class="small" x="560" y="532" text-anchor="middle">TGT_OFF: 1 = питание ATtiny выключено</text>
+    <circle class="dot" cx="360" cy="540" r="3"/>
+    <line class="w" x1="360" y1="540" x2="360" y2="560"/>
+    <rect class="box" x="354" y="560" width="12" height="34"/>
+    <polyline class="w" points="360,594 360,604"/><use href="#gnd" x="360" y="604"/>
+    <text class="ref" x="348" y="578" text-anchor="end">R8</text><text class="small" x="348" y="592" text-anchor="end">100 кОм</text>
+    <circle class="dot" cx="420" cy="540" r="3"/>
+    <polyline class="w" points="420,540 420,640 470,640"/>
+    <rect class="box" x="470" y="634" width="36" height="12"/>
+    <text class="ref" x="488" y="627" text-anchor="middle">R7</text><text class="small" x="488" y="664" text-anchor="middle">47 кОм</text>
+    <line class="w" x1="506" y1="640" x2="640" y2="640"/>
+    <circle class="dot" cx="595" cy="640" r="3"/>
+    <line class="w" x1="595" y1="640" x2="595" y2="610"/>
+
+    <!-- Q3 -->
+    <line class="w" x1="520" y1="585" x2="560" y2="585"/>
+    <text class="net" x="514" y="589" text-anchor="end">3V3</text>
+    <rect class="box" x="560" y="560" width="70" height="50" rx="3"/>
+    <text class="ref" x="595" y="582" text-anchor="middle">Q3</text>
+    <text class="small" x="595" y="598" text-anchor="middle">AO3401A</text>
+    <text class="small" x="556" y="578" text-anchor="end">S</text>
+    <text class="small" x="634" y="578">D</text>
+    <text class="small" x="601" y="622">G</text>
+    <polyline class="w" points="630,585 800,585 800,470 860,470"/>
+    <text class="net" x="806" y="520">VCC_T</text>
+
+    <!-- C2 -->
+    <line class="w" x1="640" y1="628" x2="640" y2="652"/><line class="w" x1="646" y1="628" x2="646" y2="652"/>
+    <polyline class="w" points="646,640 700,640 700,585"/>
+    <circle class="dot" cx="700" cy="585" r="3"/>
+    <text class="ref" x="643" y="670" text-anchor="middle">C2</text><text class="small" x="643" y="684" text-anchor="middle">10 нФ</text>
+
+    <!-- R9 / Q4 -->
+    <circle class="dot" cx="765" cy="585" r="3"/>
+    <line class="w" x1="765" y1="585" x2="765" y2="595"/>
+    <rect class="box" x="759" y="595" width="12" height="34"/>
+    <line class="w" x1="765" y1="629" x2="765" y2="640"/>
+    <text class="ref" x="777" y="610">R9</text><text class="small" x="777" y="624">100 Ом 1206</text>
+    <polyline class="w" points="720,540 720,665 740,665"/>
+    <rect class="box" x="740" y="640" width="52" height="50" rx="3"/>
+    <text class="ref" x="766" y="662" text-anchor="middle">Q4</text>
+    <text class="small" x="766" y="678" text-anchor="middle">BSS138</text>
+    <polyline class="w" points="765,690 765,698"/><use href="#gnd" x="765" y="698"/>
+  </svg>
+  </div>
+  <figcaption>Рис. 1. Цепи, на которые попадает 12 В, выделены цветом: шина U1 → Q2 → R6 → линия UPDI. Q1 не пропускает 12 В к выводам ESP32: при 12 В на стороне B он закрыт, и сторона A остаётся не выше 3,3 В. D1 отсекает подтяжку R3, чтобы импульс не уходил в питание ATtiny. Для транзисторов показаны выводы G (затвор), S (исток) и D (сток).</figcaption>
+</figure>
+
+<figure>
+  <div class="scroll">
+  <svg class="sch" viewBox="0 0 1000 330" role="img" aria-label="Временная диаграмма: выключение питания ATtiny и разряд, включение с нарастанием около 1 мс, пауза t1, импульс 12 В от 100 мкс до 1 мс, BREAK, SYNCH не позже 14 мс, затем обычная работа UPDI.">
+    <line class="guide" x1="330" y1="24" x2="330" y2="280"/>
+    <line class="guide" x1="400" y1="24" x2="400" y2="280"/>
+    <line class="guide" x1="500" y1="24" x2="500" y2="280"/>
+    <line class="guide" x1="570" y1="24" x2="570" y2="280"/>
+    <line class="guide" x1="650" y1="24" x2="650" y2="280"/>
+
+    <text x="12" y="60">TGT_OFF</text>
+    <text class="small" x="12" y="76">GPIO4</text>
+    <path class="w" d="M170 40 H330 V70 H980"/>
+
+    <text x="12" y="132">VCC_T</text>
+    <text class="small" x="12" y="148">питание ATtiny</text>
+    <path class="w" d="M170 110 C185 140 195 148 230 150 H330 L400 110 H980"/>
+    <text class="small" x="410" y="104">3,3 В</text>
+
+    <text x="12" y="216">PA0 / UPDI</text>
+    <text class="small" x="12" y="232">линия B</text>
+    <path class="w" d="M170 250 H330 V225 H500 M570 225 H590 V250 H650 V225 H680 V250 H692 V225 H710 V250 H722 V225 H746 V250 H758 V225 H780 V250 H804 V225 H816 V250 H840 V225 H980"/>
+    <path class="hv" d="M500 225 V180 H570 V225"/>
+    <text class="hvt" x="535" y="172" text-anchor="middle">12,2 В</text>
+    <text class="small" x="250" y="244" text-anchor="middle">TX = 0</text>
+
+    <g>
+      <line class="w" x1="172" y1="290" x2="328" y2="290"/>
+      <text class="small" x="250" y="306" text-anchor="middle">разряд ≥ 10 мс</text>
+      <line class="w" x1="332" y1="290" x2="398" y2="290"/>
+      <text class="small" x="365" y="306" text-anchor="middle">≈1 мс</text>
+      <line class="w" x1="402" y1="290" x2="498" y2="290"/>
+      <text class="small" x="450" y="306" text-anchor="middle">t₁ подбор</text>
+      <line class="hv" x1="502" y1="290" x2="568" y2="290"/>
+      <text class="hvt" x="535" y="306" text-anchor="middle">≤ 1 мс</text>
+      <line class="w" x1="592" y1="290" x2="648" y2="290"/>
+      <text class="small" x="620" y="306" text-anchor="middle">BREAK</text>
+      <line class="w" x1="652" y1="290" x2="978" y2="290"/>
+      <text class="small" x="815" y="306" text-anchor="middle">SYNCH не позже 14 мс, затем ключ NVMProg и обычная работа</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>Рис. 2. Последовательность высоковольтного входа, масштаб времени условный. Пока ATtiny выключена, TX ESP32 держит линию в нуле. Импульс 100 мкс…1 мс подаётся, когда TX в покое (единица). После него программатор прижимает линию к нулю (BREAK), и первый SYNCH должен прийти не позже t<sub>DebZ</sub> = 14 мс. PA0 снова станет GPIO только после следующего сброса по питанию.</figcaption>
+</figure>
+
+<section class="cols">
+  <div class="note">
+    <strong>До подключения ATtiny</strong>
+    <p>Выставьте подстроечником U1 напряжение <span class="mono">12,20 ± 0,10 В</span> по мультиметру. Абсолютный максимум на выводе 13 В, а подстроечник модуля доходит до 28 В. Затем посмотрите осциллографом импульс на PA0: выброс выше 12,5 В недопустим.</p>
+  </div>
+  <div class="note">
+    <strong>Что висит на PA0</strong>
+    <p>На время импульса 12 В получает всё, что подключено к PA0: светодиод, кнопка, вход датчика. Нагрузка вместе с R6 образует делитель. Чтобы на выводе осталось не меньше 11,6 В, она может брать не больше 0,6 мА: для светодиода нужен резистор от 20 кОм. Если нагрузку отключать на время прошивки, ограничений нет. Светодиод через 4,7 кОм на макете опустил импульс до 11,4 В, ниже порога 11,5 В.</p>
+  </div>
+</section>
+
+<section>
+  <h2>Выводы ESP32-C3</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Вывод</th><th>Цепь</th><th>Назначение</th></tr></thead>
+    <tbody>
+      <tr><td class="ref">GPIO7</td><td class="mono">TX</td><td>Есть сейчас. Передача UPDI через R1, вход в Q1 со стороны A</td></tr>
+      <tr><td class="ref">GPIO6</td><td class="mono">RX</td><td>Есть сейчас. Приём UPDI с узла A</td></tr>
+      <tr><td class="ref">GPIO5</td><td class="mono">HV_EN</td><td>Новый. 1 = импульс 12 В на линию. R10 держит 0, пока ESP32 загружается</td></tr>
+      <tr><td class="ref">GPIO4</td><td class="mono">TGT_OFF</td><td>Новый. 1 = питание ATtiny выключено и разряжено. R8 держит 0, поэтому ATtiny включена и с текущей прошивкой</td></tr>
+      <tr><td class="ref">5V</td><td class="mono">5V</td><td>Вход U1 (от USB)</td></tr>
+      <tr><td class="ref">3V3</td><td class="mono">3V3</td><td>Затвор Q1, исток Q3 (питание ATtiny)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Перечень элементов</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Поз.</th><th>Тип / номинал</th><th>Корпус</th><th>Назначение</th></tr></thead>
+    <tbody>
+      <tr class="hvrow"><td class="ref">U1</td><td>Модуль MT3608, выход 12,20 В</td><td>модуль</td><td>Источник 12 В из 5 В USB</td></tr>
+      <tr class="hvrow"><td class="ref">C1</td><td>22 мкФ, 25 В</td><td>0805 / 1206</td><td>Фильтр шины 12 В (на модулях часто уже стоит)</td></tr>
+      <tr><td class="ref">Q1</td><td>BSS138, N-MOSFET</td><td>SOT-23</td><td>Развязка: двунаправленная линия, не пропускает 12 В к ESP32</td></tr>
+      <tr class="hvrow"><td class="ref">Q2</td><td>AO3401A, P-MOSFET</td><td>SOT-23</td><td>Ключ 12 В на линию UPDI</td></tr>
+      <tr><td class="ref">Q3</td><td>AO3401A, P-MOSFET</td><td>SOT-23</td><td>Ключ питания ATtiny с плавным пуском</td></tr>
+      <tr><td class="ref">Q4</td><td>BSS138, N-MOSFET</td><td>SOT-23</td><td>Разряд VCC_T для гарантированного POR</td></tr>
+      <tr><td class="ref">Q5</td><td>BSS138, N-MOSFET</td><td>SOT-23</td><td>Драйвер затвора Q2</td></tr>
+      <tr><td class="ref">D1</td><td>BAT54, Шоттки</td><td>SOT-23</td><td>Отсекает подтяжку R3 от 12 В</td></tr>
+      <tr><td class="ref">R1</td><td>1 кОм</td><td>0603</td><td>Уже стоит. TX → узел A</td></tr>
+      <tr><td class="ref">R2</td><td>100 Ом</td><td>0603</td><td>Затвор Q5</td></tr>
+      <tr><td class="ref">R3</td><td>10 кОм</td><td>0603</td><td>Подтяжка линии UPDI к VCC_T</td></tr>
+      <tr><td class="ref">R4, R5</td><td>10 кОм</td><td>0603</td><td>Делитель затвора Q2: |V<sub>GS</sub>| = 6,2 В при допуске ±12 В</td></tr>
+      <tr class="hvrow"><td class="ref">R6</td><td>470 Ом, 5 %</td><td>0805</td><td>Ограничивает ток импульса, 27,5 мА при конфликте с выходом GPIO</td></tr>
+      <tr><td class="ref">R7</td><td>47 кОм</td><td>0603</td><td>Плавный пуск Q3</td></tr>
+      <tr><td class="ref">C2</td><td>10 нФ</td><td>0603</td><td>Плавный пуск Q3, затвор–сток: 3,2 В/мс</td></tr>
+      <tr><td class="ref">R8</td><td>100 кОм</td><td>0603</td><td>TGT_OFF = 0 по умолчанию</td></tr>
+      <tr><td class="ref">R9</td><td>100 Ом</td><td>1206</td><td>Ток разряда VCC_T. В 0805 импульс занимал бы 87 % номинала</td></tr>
+      <tr><td class="ref">R10</td><td>100 кОм</td><td>0603</td><td>HV выключен, пока ESP32 в сбросе</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Проверка по худшему случаю</h2>
+  <p class="lead">Скрипт <span class="mono">calc/hv_updi.py</span>. Допуски: U1 ±0,1 В, R6 ±5 %, подтяжка RESET 20…60 кОм, ёмкость на плате ATtiny до 10 мкФ, ёмкость линии 30 пФ (оценка).</p>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Параметр</th><th class="num">Результат</th><th>Требование</th><th>Способ 2</th><th>Итог</th></tr></thead>
+    <tbody>
+      <tr><td>Напряжение на PA0 во время импульса</td><td class="num">11,89…12,23 В</td><td>11,5…12,5 В (табл. 33-11), ≤ 13 В (33-1)</td><td>Монте-Карло: 11,89…12,23</td><td class="ok">OK</td></tr>
+      <tr><td>Ток при конфликте с выходом GPIO</td><td class="num">27,5 мА</td><td>≤ 40 мА (33-1), запас 30 %</td><td>через мощность</td><td class="ok">OK</td></tr>
+      <tr><td>|V<sub>GS</sub>| Q2 во включённом состоянии</td><td class="num">6,15 В</td><td>≤ 9,6 В (80 % от 12 В), ≥ 4,5 В</td><td>через ток делителя</td><td class="ok">OK</td></tr>
+      <tr><td>V<sub>DS</sub> Q1 при 12 В на линии</td><td class="num">12,3 В</td><td>≤ 40 В (80 % от 50 В)</td><td>—</td><td class="ok">OK</td></tr>
+      <tr><td>Фронт 0 → 1 на PA0 до V<sub>IH</sub></td><td class="num">0,39 мкс</td><td>&lt; 15 % бита (8,7 мкс)</td><td>интегрирование ОДУ</td><td class="ok">OK</td></tr>
+      <tr><td>Ноль на RX ESP32, когда отвечает ATtiny</td><td class="num">0,19 В</td><td>&lt; 0,5 В</td><td>через ток</td><td class="ok">OK</td></tr>
+      <tr><td>Разряд VCC_T до 0,5 В при 10 мкФ</td><td class="num">1,9 мс</td><td>ниже V<sub>POR</sub> 0,8 В (33-9)</td><td>интегрирование ОДУ</td><td class="ok">OK</td></tr>
+      <tr><td>Скорость нарастания VCC_T</td><td class="num">3,2 В/мс</td><td>≤ 100 В/мс (33-8)</td><td>через время нарастания</td><td class="ok">OK</td></tr>
+    </tbody>
+  </table></div>
+  <p class="lead">В половине строк второй способ — та же формула в другой записи, так что это не полностью независимая проверка. Ёмкость линии и сопротивление выхода ATtiny взяты оценкой, без измерения.</p>
+</section>
+
+<section class="cols">
+  <div>
+    <h2>Требования к прошивке</h2>
+    <ol>
+      <li>Во время импульса TX держит единицу (покой UART). Если TX в нуле, Q1 откроется и прижмёт линию, и импульс не сформируется.</li>
+      <li>Пока ATtiny выключена, TX держит ноль (инверсия TX). Иначе ток через встроенный диод Q1 подпитает ATtiny по PA0, и POR может не произойти.</li>
+      <li>Порядок такой: TGT_OFF = 1 на 10 мс, затем TGT_OFF = 0, пауза t₁, HV_EN = 1 на 500 мкс, затем обычный <span class="mono">connect()</span>.</li>
+      <li>После работы — ещё один сброс по питанию, чтобы PA0 снова стал GPIO.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Проверено на макете</h2>
+    <ul>
+      <li>Импульс без ATtiny: 12,3 В (максимум), около 0,5 мс. Узел A во время импульса остаётся на 3,3 В, то есть Q1 развязывает ESP32.</li>
+      <li>ATtiny402 с SYSCFG0 = <span class="mono">C0</span> (PA0 = GPIO) и программой, которая мигает PA0, читается и прошивается через высоковольтный вход при t₁ = 1 мс.</li>
+      <li>Условие — время старта <b>SUT = 0</b> (SYSCFG1, биты 2:0 = 000). При SUT = 64 мс импульс на 1 мс попадает в стартовый сброс, и чип отвечает как заблокированный. Позже окно уже занято программой.</li>
+      <li>Защитное окно 8,8 мс после сброса у 0-series есть: так написано в разделе даташита ATtiny202/402 «Output Enable Timer Protection».</li>
+      <li>SYSCFG0 с битами 7:6 ≠ 11 включает проверку CRC Flash при старте. Без контрольной суммы программа не запускается, и чип выглядит заблокированным. Восстанавливается через Chip Erase («Вернуть UPDI»).</li>
+    </ul>
+    <h2>Что ещё не проверено</h2>
+    <ul>
+      <li>Пульсации MT3608 при малой нагрузке. Если они больше 100 мВ от пика до пика, добавьте RC-фильтр.</li>
+      <li>Фронт импульса на 2 мкс/дел, есть ли выброс. На макете он не мешал, но не измерялся.</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Источники</h2>
+  <ul>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-5A56DB3A-31E1-4F46-984F-39186535C84E-en-US-7/GUID-93D88655-0A9C-4923-A03F-077491438F6F.html">ATtiny202/402: UPDI Enable with High-Voltage Override of RESET Pin</a></li>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-5A56DB3A-31E1-4F46-984F-39186535C84E-en-US-7/GUID-BB9C6096-8313-4197-8D07-C95D7F138C19.html">ATtiny202/402: External Reset Characteristics (V<sub>HVRST</sub>)</a></li>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-5A56DB3A-31E1-4F46-984F-39186535C84E-en-US-7/GUID-B4354B45-BAA9-4240-8DCF-8B2044605B2D.html">ATtiny202/402: Absolute Maximum Ratings</a></li>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-5A56DB3A-31E1-4F46-984F-39186535C84E-en-US-7/GUID-86BD7F00-CACB-4F8E-BBF6-E270EE25FDC5.html">ATtiny202/402: Power-on Reset</a></li>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-5A56DB3A-31E1-4F46-984F-39186535C84E-en-US-7/GUID-6321F79F-29AE-423A-BA45-76703FB01E23.html">ATtiny202/402: UPDI Timing Characteristics</a></li>
+    <li><a href="https://onlinedocs.microchip.com/oxy/GUID-FA7143A4-373D-4A47-8178-62D2D9163DA2-en-US-6/GUID-C617965C-39BF-4B03-81E1-5F469750FAD7.html">tinyAVR 1-series: Output Enable Timer Protection for GPIO Configuration</a></li>
+  </ul>
+</section>
+</main>
