@@ -41,11 +41,11 @@ pre{background:var(--bg);padding:8px 10px;border-radius:6px;white-space:pre-wrap
 <div class="row"><button onclick="info()">Прочитать</button>
 <button class="danger" onclick="erase()">Chip Erase</button>
 <label><input type="checkbox" id="hvm" onchange="hvChanged()"> Высоковольтный вход (12 В)</label></div>
-<div class="row" id="pwrrow" hidden><span>Питание ATtiny: <b id="pwr">?</b></span>
+<div class="row" id="pwrrow"><span>Питание ATtiny: <b id="pwr">?</b></span>
 <button onclick="power(1)">Питание: вкл</button>
 <button class="danger" onclick="power(0)">Питание: выкл</button></div>
 <div class="hint">Для чипа, у которого PA0 переведён фьюзом в GPIO или RESET. Каждая операция начинается со
-сброса по питанию и импульса 12 В и заканчивается ещё одним сбросом по питанию. Нужен HV-модуль.</div>
+сброса по питанию и импульса 12 В и заканчивается ещё одним сбросом по питанию.</div>
 <pre id="inf">—</pre></section>
 
 <section><h2>Фьюзы</h2>
@@ -88,10 +88,9 @@ function hvChanged(){
   log(hvOn()?'Высоковольтный вход включён: операции начнутся со сброса по питанию и импульса 12 В':'Высоковольтный вход выключен');
 }
 
-// Питание ATtiny (ключ Q3/Q4). Строка с кнопками видна, только если ключ настроен.
+// Питание ATtiny: состояние и кнопки включения/выключения.
 function showPower(j){
-  if(!j||!j.present)return;
-  $('pwrrow').hidden=false;
+  if(!j)return;
   $('pwr').textContent=j.on?'включено':'выключено';
   $('pwr').className=j.on?'ok':'bad';
 }

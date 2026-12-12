@@ -10,15 +10,14 @@ class UPDI {
 public:
   void begin(HardwareSerial& serial, int uartNum, int rxPin, int txPin, uint32_t baud = 115200);
 
-  // Высоковольтный модуль (схема docs/hv_updi_schematic.html). Пин -1 — модуля нет.
-  //   hvEnPin:   1 = импульс 12 В на линию UPDI
-  //   tgtOffPin: 1 = питание ATtiny выключено и разряжено
-  void beginHV(int hvEnPin, int tgtOffPin);
-  bool hasHV() const { return hvEn >= 0 && tgtOff >= 0; }
+  // Высоковольтный модуль на плате (PCB/UPDI_Sheet.SchDoc): импульс 12 В
+  // на линию UPDI и ключ питания цели. Он есть всегда — программатор без него не работает.
+  //   hvEnPin:  1 = импульс 12 В на линию UPDI
+  //   tgtOnPin: 1 = питание ATtiny включено, 0 = выключено и разряжено
+  void beginHV(int hvEnPin, int tgtOnPin);
 
-  // Ручное управление питанием ATtiny (ключ Q3/Q4). Пока питание выключено,
+  // Ручное управление питанием ATtiny. Пока питание выключено,
   // линия UPDI держится в нуле, чтобы ATtiny не подпитывалась через PA0.
-  bool hasPowerSwitch() const { return tgtOff >= 0; }
   void setTargetPower(bool on) { if (on) targetPowerOn(); else targetPowerOff(); }
   bool targetPowered() const { return powered; }
 
@@ -50,7 +49,7 @@ private:
   uint32_t guardUs = 0;        // пауза после ответа чипа перед нашей передачей
   uint32_t lastRxUs = 0;       // когда пришёл последний байт от чипа
   bool targetSpoke = false;    // последним по линии передавал чип
-  int hvEn = -1, tgtOff = -1;  // пины высоковольтного модуля
+  int hvEn = 0, tgtOn = 0;     // пины высоковольтного модуля, задаются в beginHV()
   bool powered = true;         // питание ATtiny включено
   uint16_t hvT1 = 0;
   uint16_t hvGoodT1 = 0;       // последняя удачная пауза t1, пробуется первой

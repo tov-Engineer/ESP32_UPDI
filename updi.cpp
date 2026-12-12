@@ -228,27 +228,25 @@ bool UPDI::connect(int attempts) {
 
 // ---------------------------------------------------------------- высоковольтный вход
 
-void UPDI::beginHV(int hvEnPin, int tgtOffPin) {
+void UPDI::beginHV(int hvEnPin, int tgtOnPin) {
   hvEn = hvEnPin;
-  tgtOff = tgtOffPin;
-  if (hvEn >= 0) { pinMode(hvEn, OUTPUT); digitalWrite(hvEn, LOW); }
-  if (tgtOff >= 0) { pinMode(tgtOff, OUTPUT); digitalWrite(tgtOff, LOW); }  // ATtiny включена
+  tgtOn = tgtOnPin;
+  pinMode(hvEn, OUTPUT); digitalWrite(hvEn, LOW);
+  pinMode(tgtOn, OUTPUT); digitalWrite(tgtOn, HIGH);   // ATtiny включена
 }
 
-// Пока ATtiny без питания, линия держится в нуле (инверсия TX): иначе ток через встроенный
-// диод Q1 и защитный диод PA0 подпитает ATtiny, и сброса по питанию не будет.
+// Пока ATtiny без питания, линия держится в нуле (инверсия TX): иначе ток через диод ключа
+// линии и защитный диод PA0 подпитает ATtiny, и сброса по питанию не будет.
 void UPDI::targetPowerOff() {
-  if (tgtOff < 0) return;
   ser->flush();
   uart_set_line_inverse((uart_port_t)uartNum, UART_SIGNAL_TXD_INV);
-  digitalWrite(tgtOff, HIGH);
+  digitalWrite(tgtOn, LOW);
   powered = false;
 }
 
 void UPDI::targetPowerOn() {
-  if (tgtOff < 0) return;
   uart_set_line_inverse((uart_port_t)uartNum, UART_SIGNAL_INV_DISABLE);  // линия в покое = 1
-  digitalWrite(tgtOff, LOW);
+  digitalWrite(tgtOn, HIGH);
   powered = true;
 }
 
@@ -289,7 +287,6 @@ int UPDI::hvProbe(uint16_t t1) {
 }
 
 bool UPDI::connectHV() {
-  if (!hasHV()) return fail("высоковольтный модуль не настроен (пины HV_EN и TGT_OFF)");
   if (hvGoodT1 && hvProbe(hvGoodT1) == 1) return true;
 
   uint16_t lockedT1 = 0;   // первая пауза, при которой чип ответил, но как заблокированный
@@ -415,7 +412,7 @@ bool UPDI::unlockByChipErase() {
 void UPDI::leaveProgmode(bool powerCycle) {
   resetTarget();
   stcs(CS_CTRLB, CTRLB_UPDIDIS | CTRLB_CCDETDIS);
-  if (powerCycle && hasHV()) {
+  if (powerCycle) {
     targetPowerOff();
     delay(HV_OFF_MS);
     targetPowerOn();

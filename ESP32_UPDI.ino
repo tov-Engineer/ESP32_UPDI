@@ -2,16 +2,18 @@
   ESP32 UPDI программатор для tinyAVR 0/1/2-series (ATtiny402, ATtiny404 и т.п.)
   Веб-интерфейс: информация о чипе, запись .hex во Flash, редактор EEPROM.
 
+  Проект рассчитан только на плату ESP32-C3 Super Mini.
+
   Подключение (целевой чип питается от 3.3 В!):
 
-    ESP32 TX ──[ 1k…4.7k ]──┬──── UPDI  (ATtiny402: вывод 6, ATtiny404: вывод 10)
-    ESP32 RX ───────────────┘
-    ESP32 3V3 ─────────────────── VCC
-    ESP32 GND ─────────────────── GND
+    GPIO7 (TX) ──[ 1 кОм ]──┬──── UPDI  (ATtiny402: вывод 6, ATtiny404: вывод 10)
+    GPIO6 (RX) ─────────────┘
+    3V3 ───────────────────────── VCC
+    GND ───────────────────────── GND
 
-                         TX       RX
-    ESP32-C3 Super Mini  GPIO7    GPIO6     (плата "Nologo ESP32C3 Super Mini")
-    ESP32 (WROOM)        GPIO17   GPIO16    (на WROVER эти пины заняты PSRAM)
+  Управление: GPIO4 — PWR_EN (1 = питание цели включено),
+              GPIO5 — HV_EN  (1 = импульс 12 В на линию UPDI),
+              GPIO2 — данные WS2812B.
 
   Ядро Arduino-ESP32 2.x или 3.x. Внешние библиотеки не нужны.
 */
@@ -19,6 +21,12 @@
 #include <WebServer.h>
 #include "updi.h"
 #include "web_page.h"
+#include "led.h"
+
+// На другой цели не совпадут ни выводы, ни периферия: пусть сборка падает сразу.
+#if !CONFIG_IDF_TARGET_ESP32C3
+#error "This sketch requires ESP32-C3 (board: ESP32C3 Dev Module / Super Mini)"
+#endif
 
 // ============================ Настройки ============================
 const char* WIFI_SSID = "MyWiFi";      // ваша сеть; если подключиться не удастся,
@@ -26,25 +34,17 @@ const char* WIFI_PASS = "password";    // поднимется собствен�
 const char* AP_SSID   = "ESP32-UPDI";
 const char* AP_PASS   = "updi1234";    // не короче 8 символов
 
-#if CONFIG_IDF_TARGET_ESP32C3
+// Плата — только ESP32-C3 Super Mini.
 // Не берите GPIO20/21 (на них загрузчик выводит лог при старте — это мусор на линии UPDI)
-// и GPIO2/8/9 (strapping-пины; на GPIO8 светодиод, на GPIO9 кнопка BOOT).
-const int      UPDI_RX_PIN = 6;
-const int      UPDI_TX_PIN = 7;
-#else
-const int      UPDI_RX_PIN = 16;
-const int      UPDI_TX_PIN = 17;
-#endif
+// и GPIO2/8/9 (strapping-пины: GPIO2 занят WS2812B, на GPIO8 светодиод платы, на GPIO9 кнопка BOOT).
+const int      UPDI_RX_PIN = 6;    // RX: линия UPDI
+const int      UPDI_TX_PIN = 7;    // TX: через R6 1 кОм на линию
 const uint32_t UPDI_BAUD   = 115200;
 
-// Высоковольтный модуль (docs/hv_updi_schematic.html). -1 — модуль не подключён.
-#if CONFIG_IDF_TARGET_ESP32C3
+// Управление питанием цели, высоковольтным импульсом и индикатором.
 const int      HV_EN_PIN   = 5;    // 1 = импульс 12 В на линию UPDI
-const int      TGT_OFF_PIN = 4;    // 1 = питание ATtiny выключено
-#else
-const int      HV_EN_PIN   = -1;
-const int      TGT_OFF_PIN = -1;
-#endif
+const int      PWR_EN_PIN  = 4;    // 1 = питание ATtiny включено, 0 = выключено
+const int      LED_PIN     = 2;    // WS2812B (DD1), данные через R2 220
 // ===================================================================
 
 // Адреса в пространстве данных UPDI (tinyAVR 0/1/2-series)
@@ -57,6 +57,8 @@ const size_t   FUSE_COUNT     = 11;     // 0x1280..0x128A, последний �
 
 HardwareSerial updiSerial(1);
 UPDI updi;
+Led led;
+bool apMode = false;   // поднята своя точка доступа: Wi-Fi не нашёлся
 WebServer server(80);
 
 // Сигнатуры tinyAVR 0/1/2-series (первый байт всегда 0x1E), сверено с avrdude.conf
@@ -108,6 +110,7 @@ String toHex(const uint8_t* d, size_t n) {
 }
 
 void reply(bool ok, const String& fields = "") {
+  if (ok) led.ok(); else led.fail();
   String j = String("{\"ok\":") + (ok ? "true" : "false");
   if (!ok) j += ",\"err\":\"" + lastErr + "\"";
   if (fields.length()) j += "," + fields;
@@ -143,6 +146,15 @@ bool fatal(const String& msg) { retryable = false; return err(msg); }
 // Режим высоковольтного входа для текущего запроса: страница передаёт hv=1
 bool useHV = false;
 
+// Цвет индикатора по типу операции: строка what приходит из withRetry.
+void ledForOp(const char* what) {
+  if (!strcmp(what, "erase")) led.erase();
+  else if (!strcmp(what, "fuses")) led.busy(60, 28, 0);        // оранжевый
+  else if (!strcmp(what, "flash")) led.busy(0, 16, 64);        // синий, дальше прогресс
+  else if (!strncmp(what, "eeprom", 6)) led.busy(40, 0, 48);   // пурпурный
+  else led.busy(0, 40, 50);                                    // info и всё остальное — голубой
+}
+
 // Выполнить операцию с чипом до 3 раз; после каждой попытки чип отпускается.
 // Неудачные попытки печатаются в монитор порта — по ним видно, где сбоит связь.
 template <typename F>
@@ -150,6 +162,7 @@ bool withRetry(const char* what, F op) {
   retryable = true;
   useHV = server.arg("hv") == "1";
   tries = 1;
+  ledForOp(what);
   if (!updi.targetPowered()) {
     lastErr = "питание ATtiny выключено — включите его кнопкой «Питание: вкл»";
     return false;
@@ -174,12 +187,11 @@ String triesField() { return "\"tries\":" + String(tries); }
 // sib: если задан, туда читается System Information Block.
 bool openTarget(bool allowUnlock, char* sib = nullptr) {
   if (useHV) {
-    if (!updi.hasHV()) return fatal("высоковольтный модуль не настроен: задайте HV_EN_PIN и TGT_OFF_PIN");
     // Перебор t1 уже сделал десятки попыток — повторять его целиком нет смысла
     if (!updi.connectHV()) return fatal(updi.lastError());
   } else if (!updi.connect()) {
     lastErr = String(updi.lastError()) +
-              (updi.hasHV() ? "; если PA0 переведён фьюзом в GPIO или RESET, включите «Высоковольтный вход»" : "");
+              "; если PA0 переведён фьюзом в GPIO или RESET, включите «Высоковольтный вход»";
     return false;
   }
   if (sib && !chk(updi.readSIB(sib))) return false;
@@ -271,6 +283,7 @@ void handleFlash() {
       if (doErase && allFF(image + off, page)) continue;  // после стирания там и так 0xFF
       if (!chk(updi.writeFlashPage(ADDR_FLASH + off, image + off, page, !doErase))) return false;
       written += page;
+      led.progress(uint8_t((off + page) * 100 / len));   // цвет от синего к зелёному
     }
 
     if (doVerify) {
@@ -343,17 +356,14 @@ void handleEepromWrite() {
 
 // Питание ATtiny: GET — состояние, POST on=1/0 — включить/выключить
 void handlePower() {
-  if (!updi.hasPowerSwitch()) {
-    server.send(200, "application/json", "{\"ok\":true,\"present\":false}");
-    return;
-  }
   if (server.method() == HTTP_POST) {
     bool on = server.arg("on") == "1";
     updi.setTargetPower(on);
+    if (on) led.ready(apMode); else led.targetOff();
     Serial.printf("[power] питание ATtiny %s\n", on ? "включено" : "выключено");
   }
   server.send(200, "application/json",
-              String("{\"ok\":true,\"present\":true,\"on\":") + (updi.targetPowered() ? "true" : "false") + "}");
+              String("{\"ok\":true,\"on\":") + (updi.targetPowered() ? "true" : "false") + "}");
 }
 
 // Какие фьюзы можно менять. Пустая строка — можно, иначе причина запрета.
@@ -397,7 +407,7 @@ void handleFuseWrite() {
   // Повтор безопасен: фьюз просто перезаписывается тем же значением
   bool ok = withRetry("fuses", [&] {
     if (!openTarget(allowErase)) return false;
-    bool allowPinChange = useHV && updi.hasHV() && server.arg("rst") == "1";
+    bool allowPinChange = useHV && server.arg("rst") == "1";
     for (size_t i = 0; i < n; i++) {
       String problem = fuseProblem(idx[i], val[i], allowPinChange);
       if (problem.length()) return fatal(problem);
@@ -420,17 +430,19 @@ void handleFuseWrite() {
 
 void setup() {
   Serial.begin(115200);
+  led.begin(LED_PIN);
+  led.boot();   // жёлтое мигание, пока идёт подключение к Wi-Fi
+  // Питание ATtiny включается до старта UART: пока цель без питания, линия UPDI в покое = 1
+  // подпитывала бы чип через диоды, и POR получился бы неполным.
+  updi.beginHV(HV_EN_PIN, PWR_EN_PIN);
   updi.begin(updiSerial, 1, UPDI_RX_PIN, UPDI_TX_PIN, UPDI_BAUD);
-  updi.beginHV(HV_EN_PIN, TGT_OFF_PIN);
 
   WiFi.mode(WIFI_STA);
-#if CONFIG_IDF_TARGET_ESP32C3
   // У многих C3 Super Mini неудачная антенна: на полной мощности Wi-Fi не подключается
   WiFi.setTxPower(WIFI_POWER_8_5dBm);
-#endif
   WiFi.begin(WIFI_SSID, WIFI_PASS);
   Serial.print("Подключение к Wi-Fi");
-  for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print('.'); }
+  for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) { led.tick(); delay(500); Serial.print('.'); }
   Serial.println();
   if (WiFi.status() == WL_CONNECTED) {
     Serial.println("Откройте http://" + WiFi.localIP().toString());
@@ -439,6 +451,8 @@ void setup() {
     WiFi.softAP(AP_SSID, AP_PASS);
     Serial.println("Точка доступа " + String(AP_SSID) + ", откройте http://" + WiFi.softAPIP().toString());
   }
+  apMode = WiFi.status() != WL_CONNECTED;
+  led.ready(apMode);
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/info", HTTP_GET, handleInfo);
@@ -451,5 +465,6 @@ void setup() {
 }
 
 void loop() {
+  led.tick();
   server.handleClient();
 }
