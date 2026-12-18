@@ -19,6 +19,7 @@
 */
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESPmDNS.h>
 #include "updi.h"
 #include "web_page.h"
 #include "led.h"
@@ -33,6 +34,7 @@ const char* WIFI_SSID = "MyWiFi";      // ваша сеть; если подкл
 const char* WIFI_PASS = "password";    // поднимется собственная точка доступа
 const char* AP_SSID   = "ESP32-UPDI";
 const char* AP_PASS   = "updi1234";    // не короче 8 символов
+const char* MDNS_HOST = "esp32-updi";  // имя в сети: http://esp32-updi.local
 
 // Плата — только ESP32-C3 Super Mini.
 // Не берите GPIO20/21 (на них загрузчик выводит лог при старте — это мусор на линии UPDI)
@@ -453,6 +455,14 @@ void setup() {
   }
   apMode = WiFi.status() != WL_CONNECTED;
   led.ready(apMode);
+
+  // mDNS: http://esp32-updi.local — если ОС и сеть умеют .local, IP не нужен
+  if (MDNS.begin(MDNS_HOST)) {
+    MDNS.addService("http", "tcp", 80);
+    Serial.println(String("mDNS: http://") + MDNS_HOST + ".local");
+  } else {
+    Serial.println("mDNS не запустился — используйте IP");
+  }
 
   server.on("/", HTTP_GET, handleRoot);
   server.on("/info", HTTP_GET, handleInfo);
