@@ -6,3 +6,4 @@
 *.PCBDwf binary
 *.SchDoc binary
 *.pdf binary
+*.bin binary

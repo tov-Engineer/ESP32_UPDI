@@ -7,6 +7,20 @@
 и фьюзов, Chip Erase. Высоковольтный вход 12 В встроен в плату — им прошивается чип, у которого вывод PA0
 переведён фьюзом в GPIO или RESET.
 
+## Внешний вид
+
+| Плата сверху | Плата снизу |
+|---|---|
+| ![Плата, вид сверху](images/PCB_top.png) | ![Плата, вид снизу](images/PCB_bot.png) |
+
+Веб-интерфейс:
+
+![Веб-интерфейс](images/UI.png)
+
+Схема:
+
+![Схема](images/schematic.png)
+
 ## Возможности
 
 - Определение чипа по сигнатуре: имя, серия, ревизия, объём Flash/EEPROM, размер страницы, SIB.
@@ -27,7 +41,8 @@
 
 Исходники платы — в папке [`PCB/`](PCB): проект Altium `UPDI_HV_Programmer.PrjPcb`, схема
 `UPDI_Sheet.SchDoc` (она же в [`UPDI_Sheet.pdf`](PCB/UPDI_Sheet.pdf) — открывается без Altium),
-плата `UPDI_PCB.PcbDoc` и сборочный чертёж `UPDI_PCB.PCBDwf`.
+плата `UPDI_PCB.PcbDoc` и сборочный чертёж `UPDI_PCB.PCBDwf`. Файлы для изготовления платы —
+Gerber и сверловка — лежат в [`PCB/gerbers/`](PCB/gerbers).
 
 ### Выводы ESP32-C3
 
@@ -83,7 +98,7 @@ tinyAVR допускает до 5,5 В, так что оба варианта р
    const char* AP_PASS   = "updi1234";   // не короче 8 символов
    ```
 
-3. Плата — **ESP32C3 Dev Module**, ядро Arduino-ESP32 2.x/3.x. Внешние библиотеки не нужны.
+3. Плата — **ESP32C3 Dev Module**, ядро Arduino-ESP32 2.x–4.x (проект собран на 4.0.0). Внешние библиотеки не нужны.
    Под другую цель скетч не соберётся: в нём стоит `#error` с требованием ESP32-C3.
 4. Подключите чип к XP2 (VCC, UPDI, GND) и выставьте перемычкой на XP1 нужное питание.
 5. Загрузите скетч, откройте монитор порта на 115200 бод — там будут адрес вида `http://192.168.x.x`
@@ -97,6 +112,20 @@ tinyAVR допускает до 5,5 В, так что оба варианта р
 и сеть поддерживают mDNS: Windows 10/11, macOS, Linux с avahi, Android, iOS. Если имя не открывается
 (старая ОС, гостевой Wi-Fi, изоляция клиентов на роутере) — используйте IP из монитора порта.
 Если программаторов в сети несколько, задайте им разные `MDNS_HOST` — одинаковые имена конфликтуют.
+
+## Готовая прошивка
+
+Скомпилированный образ ESP32 из Arduino IDE (`Sketch → Export Compiled Binary`) лежит в
+[`build/esp32.esp32.esp32c3/ESP32_UPDI.ino.merged.bin`](build/esp32.esp32.esp32c3/ESP32_UPDI.ino.merged.bin) —
+это единый образ (загрузчик, разделы и приложение), прошивается с адреса `0x0`.
+
+```sh
+esptool.py --chip esp32c3 write_flash 0x0 build/esp32.esp32.esp32c3/ESP32_UPDI.ino.merged.bin
+```
+
+Сборка выполнена с ядром Arduino-ESP32 4.0.0, плата ESP32C3 Dev Module, Flash 4 МБ, схема разделов
+`default`. Остальные файлы экспорта (`ESP32_UPDI.ino.bin`, bootloader, partitions, `flash_args`) появляются
+при локальной сборке; её можно повторить по разделу «Быстрый старт».
 
 ## Веб-интерфейс
 
@@ -264,7 +293,9 @@ python "D:\ESP32_UPDI\tools\mplab_flash.py" --project "${ProjectDir}" --is-debug
 | `led.h` | Индикатор WS2812B: состояния, мигание, прогресс |
 | `web_page.h` | HTML/CSS/JS интерфейса (в PROGMEM) и разбор Intel HEX в браузере |
 | [`tools/mplab_flash.py`](tools/mplab_flash.py) | Скрипт прошивки из MPLAB X (post-build) и командной строки |
-| [`PCB/`](PCB) | Проект Altium: схема, плата, сборочный чертёж; схема также в PDF |
+| [`PCB/`](PCB) | Проект Altium: схема, плата, сборочный чертёж; схема также в PDF; герберы и сверловка в `PCB/gerbers/` |
+| [`images/`](images) | Изображения для README: плата (3D), схема, веб-интерфейс |
+| `build/esp32.esp32.esp32c3/` | Экспорт Arduino IDE: готовый к прошивке `ESP32_UPDI.ino.merged.bin` |
 | `Blink.X.production.hex` | Пример HEX (Flash + фьюзы) для проверки разбора и прошивки |
 | `LICENSE` | Лицензия MIT |
 

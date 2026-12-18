@@ -15,7 +15,7 @@
               GPIO5 — HV_EN  (1 = импульс 12 В на линию UPDI),
               GPIO2 — данные WS2812B.
 
-  Ядро Arduino-ESP32 2.x или 3.x. Внешние библиотеки не нужны.
+  Ядро Arduino-ESP32 2.x–4.x (проверено на 4.0.0). Внешние библиотеки не нужны.
 */
 #include <WiFi.h>
 #include <WebServer.h>

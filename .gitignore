@@ -3,6 +3,10 @@
 .pioenvs/
 .vscode/
 
+# Arduino IDE export: keep only the ready-to-flash merged image
+build/esp32.esp32.esp32c3/*
+!build/esp32.esp32.esp32c3/ESP32_UPDI.ino.merged.bin
+
 # Python
 __pycache__/
 *.pyc
